@@ -3,7 +3,7 @@ import { PROGRESS, activeApps, companyOf, emailsOf, needsAction, useJobsData } f
 import type { Application, Company, JobsData, StageKey } from '@/shared/types';
 
 export type JobsView = 'board' | 'list';
-export type StageFilter = 'all' | 'action' | StageKey;
+export type StageFilter = 'all' | 'action' | 'review' | StageKey;
 export type SortKey = 'activity' | 'company' | 'progress';
 
 interface JobsUI {

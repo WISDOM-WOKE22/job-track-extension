@@ -17,6 +17,7 @@ import { actions, emailsOf, proposedOf, upcomingEventOf } from '@/shared/store';
 import { fmtTime, toDate } from '@/shared/time';
 import type { Application, Company, JobEmail, JobsData, StageKey } from '@/shared/types';
 import { Button, Icon, StagePill, StageTile, Toggle, cn } from '@/ui';
+import { ReviewActions, reviewEffect } from '../jobs/ReviewList';
 
 const OPTIONS: StageKey[] = ['interview', 'assessment', 'offer', 'rejected', 'applied', 'outreach'];
 const ordinal = (n: number) => {
@@ -108,6 +109,17 @@ export function EmailJobCard({ data, email, app, company, badge, onViewApplicati
         </span>
       </div>
 
+      {email.review && (
+        <div className="flex flex-col gap-2.5 rounded-[14px] border border-brand/30 bg-brand-softer px-3.5 py-3">
+          <p className="text-body">
+            <span className="font-medium">Not sure about this one.</span> It looks like <span className="font-medium">{STAGES[email.review.stage].label}</span> (
+            {Math.round(email.review.confidence * 100)}% sure), so nothing changed yet.
+          </p>
+          <p className="-mt-1.5 text-caption text-ink-3">If you confirm: {reviewEffect(data, email)}.</p>
+          <ReviewActions email={email} onDone={onChanged} compact />
+        </div>
+      )}
+
       {(app.summary || email.snippet) && (
         <p className="flex gap-2.5 rounded-[14px] bg-canvas px-3.5 py-3 text-body">
           <Icon icon={AiMagicIcon} size={18} className="mt-0.5 shrink-0 text-brand" />
@@ -174,7 +186,7 @@ export function EmailJobCard({ data, email, app, company, badge, onViewApplicati
 
       <div className="flex items-center gap-2 border-t border-line pt-3 text-caption text-ink-3">
         <Icon icon={ShieldCheckIcon} size={14} />
-        Saved in Jobs · {STAGES[app.stage].label}
+        {app.pending ? 'Waiting for your check' : `Saved in Jobs · ${STAGES[app.stage].label}`}
         <span className="flex-1" />
         <button type="button" onClick={onViewApplication} className="inline-flex cursor-pointer items-center gap-1 text-small font-medium text-brand hover:gap-1.5">
           View application <Icon icon={ArrowRight02Icon} size={14} />

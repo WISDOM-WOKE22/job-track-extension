@@ -47,6 +47,9 @@
   --color-sunken: #eef1f5;
   --color-hover: #f3f5f9;
   --color-inverse: #0f172a;
+  --color-on-inverse: #ffffff;
+  /* Dim layer behind drawers and dialogs */
+  --color-scrim: rgb(15 23 42 / 0.3);
   --color-line: #e6e9ef;
   --color-line-strong: #d3d8e1;
 
@@ -69,6 +72,7 @@
   --color-gmail-compose: #c2e7ff;
   --color-gmail-ink: #1f1f1f;
   --color-gmail-ink-2: #444746;
+  --color-gmail-hover: rgb(0 0 0 / 0.06);
 
   /* Type scale (Google Sans / Gmail weights: 400 regular, 500 medium) */
   --text-display: 28px;
@@ -118,6 +122,63 @@
     font-family: var(--font-sans);
     color: var(--color-ink);
     -webkit-font-smoothing: antialiased;
+  }
+}
+
+/*
+ * Dark theme: follows Gmail's own theme (set as data-theme="dark" on each island's host by the
+ * content script, or on <html> in the popup). Only tokens change; components stay the same.
+ * Gmail-chrome tokens may be overwritten at runtime with colors sampled from the live page.
+ */
+@layer base {
+  :host([data-theme='dark']),
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+
+    --color-brand: #5b8def;
+    --color-brand-vivid: #7aa5ff;
+    --color-brand-ink: #a9c4ff;
+    --color-brand-soft: #1d2a47;
+    --color-brand-softer: #171f31;
+
+    --color-ink: #e8eaed;
+    --color-ink-2: #b6bcc6;
+    --color-ink-3: #868e9b;
+
+    --color-surface: #1e1f22;
+    --color-canvas: #17181a;
+    --color-sunken: #2a2c30;
+    --color-hover: #2b2d31;
+    --color-inverse: #e8eaed;
+    --color-on-inverse: #16171a;
+    --color-scrim: rgb(0 0 0 / 0.55);
+    --color-line: #33363b;
+    --color-line-strong: #464a51;
+
+    /* Brighter marks so they read on dark surfaces */
+    --color-stage-applied: #94a3b8;
+    --color-stage-assessment: #f5a524;
+    --color-stage-interview: #a78bfa;
+    --color-stage-offer: #4ade80;
+    --color-stage-rejected: #f87171;
+    --color-stage-onboarding: #4ade80;
+    --color-stage-outreach: #94a3b8;
+    --color-stage-alert: #6b7280;
+    --color-stage-soft: #2a2d32;
+    --color-stage-ink: #cfd6e0;
+
+    /* Gmail dark chrome (defaults; replaced by sampled values when available) */
+    --color-gmail-canvas: #111111;
+    --color-gmail-selected: #3c4043;
+    --color-gmail-search: #282a2c;
+    --color-gmail-compose: #004a77;
+    --color-gmail-ink: #e3e3e3;
+    --color-gmail-ink-2: #c4c7c5;
+    --color-gmail-hover: rgb(255 255 255 / 0.08);
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 6px rgb(0 0 0 / 0.25);
+    --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.45), 0 2px 4px rgb(0 0 0 / 0.3);
+    --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 8px 16px -4px rgb(0 0 0 / 0.4);
   }
 }
 

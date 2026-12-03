@@ -11,7 +11,13 @@ import { sendToBackground } from './messages';
 import { STAGES } from './stages';
 import { createSeed } from './seed';
 import { fmtAgo, fmtDay, fmtShortDate, fmtTime, iso, now, toDate } from './time';
-import type { Application, CalendarEvent, Company, IncomingEmail, JobEmail, JobsData, Settings, StageKey } from './types';
+import type { Application, CalendarEvent, Company, EmailReview, IncomingEmail, JobEmail, JobsData, Settings, StageKey } from './types';
+
+/**
+ * AI results below this confidence don't change anything on their own: the email is filed under
+ * "Needs review" with the AI's suggestion, and the user confirms or corrects it.
+ */
+export const REVIEW_BELOW = 0.6;
 
 const KEY = 'jobs.data.v1';
 
@@ -71,6 +77,11 @@ function update(fn: (d: JobsData) => JobsData) {
   if (data) commit(fn(data));
 }
 
+/** Keep the Gmail label in step with a user decision (UI contexts only; the worker owns Gmail calls). */
+function relabelInGmail(email: JobEmail | undefined, stage: StageKey | 'not-job') {
+  if (email?.gmailId && typeof window !== 'undefined' && data?.settings.account) void sendToBackground({ type: 'relabel', gmailId: email.gmailId, stage }).catch(() => {});
+}
+
 const touch = (a: Application): Application => ({ ...a, updatedAt: iso(now()) });
 const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || uid('co');
@@ -95,7 +106,11 @@ export function companyOf(d: JobsData, app: Application): Company {
   return d.companies.find((c) => c.id === app.companyId) ?? { id: app.companyId, name: 'Unknown company', domain: '' };
 }
 
-export const activeApps = (d: JobsData) => d.applications.filter((a) => !a.archived);
+export const activeApps = (d: JobsData) => d.applications.filter((a) => !a.archived && !a.pending);
+
+/** Emails waiting for the user to confirm what the AI suggested, newest first. */
+export const reviewQueue = (d: JobsData) =>
+  d.emails.filter((e) => e.review && !e.archived).sort((a, b) => b.date.localeCompare(a.date));
 
 export const emailsOf = (d: JobsData, appId: string) =>
   d.emails.filter((e) => e.applicationId === appId && !e.archived).sort((a, b) => b.date.localeCompare(a.date));
@@ -190,7 +205,7 @@ export const actions = {
   moveApplication(id: string, stage: StageKey) {
     update((d) => ({
       ...d,
-      applications: d.applications.map((a) => (a.id === id && a.stage !== stage ? touch({ ...a, stage, history: [...a.history, { stage, at: iso(now()) }] }) : a)),
+      applications: d.applications.map((a) => (a.id === id && a.stage !== stage ? touch({ ...a, stage, history: [...a.history, { stage, at: iso(now()), by: 'you' }] }) : a)),
     }));
   },
 
@@ -207,7 +222,7 @@ export const actions = {
         role: input.role.trim(),
         location: input.location?.trim() || '—',
         stage: input.stage,
-        history: [{ stage: input.stage, at }],
+        history: [{ stage: input.stage, at, by: 'you' }],
         summary: input.notes?.trim() || undefined,
         link: input.link?.trim() || undefined,
         contact: input.contactEmail ? { name: input.contactName?.trim() || input.contactEmail, email: input.contactEmail.trim() } : undefined,
@@ -260,23 +275,94 @@ export const actions = {
 
   /** "Not right?" fix. Moves the application too when this is its most recent email. */
   reclassifyEmail(emailId: string, stage: StageKey | 'not-job', remember: boolean) {
+    const target = data?.emails.find((e) => e.id === emailId);
+    // An email under review: choosing a stage is the user's answer to the review.
+    if (target?.review && stage !== 'not-job') return actions.confirmReview(emailId, stage, remember);
     // Keep the Gmail label in step with the fix (UI contexts only; the worker owns Gmail calls).
-    const gmailId = data?.emails.find((e) => e.id === emailId)?.gmailId;
-    if (gmailId && typeof window !== 'undefined' && data?.settings.account) void sendToBackground({ type: 'relabel', gmailId, stage }).catch(() => {});
+    relabelInGmail(target, stage);
     update((d) => {
       const email = d.emails.find((e) => e.id === emailId);
       if (!email) return d;
       const domain = email.fromEmail?.split('@')[1];
       const rules = remember && domain ? [...d.rules.filter((r) => r.domain !== domain), { domain, stage, createdAt: iso(now()) }] : d.rules;
-      if (stage === 'not-job') return { ...d, rules, emails: d.emails.filter((e) => e.id !== emailId) };
+      if (stage === 'not-job') {
+        const emails = d.emails.filter((e) => e.id !== emailId);
+        // An application that only existed because of this email goes with it.
+        const app = d.applications.find((a) => a.id === email.applicationId);
+        const orphan = app?.pending && !emails.some((e) => e.applicationId === app.id);
+        return {
+          ...d,
+          rules,
+          emails,
+          applications: orphan ? d.applications.filter((a) => a.id !== app!.id) : d.applications,
+          events: orphan ? d.events.filter((ev) => ev.applicationId !== app!.id) : d.events,
+        };
+      }
       const latest = emailsOf(d, email.applicationId)[0]?.id === emailId;
       return {
         ...d,
         rules,
-        emails: d.emails.map((e) => (e.id === emailId ? { ...e, stage, category: STAGES[stage].label } : e)),
+        emails: d.emails.map((e) => (e.id === emailId ? { ...e, stage, category: STAGES[stage].label, source: 'you' as const } : e)),
         applications: latest
-          ? d.applications.map((a) => (a.id === email.applicationId && a.stage !== stage ? touch({ ...a, stage, history: [...a.history, { stage, at: iso(now()) }] }) : a))
+          ? d.applications.map((a) =>
+              a.id === email.applicationId && a.stage !== stage ? touch({ ...a, stage, history: [...a.history, { stage, at: iso(now()), by: 'you', emailId }] }) : a,
+            )
           : d.applications,
+      };
+    });
+  },
+
+  /**
+   * Answer a review: apply the AI's suggestion (or the stage the user picked instead).
+   * Confirms a pending application, moves the stage if this is its newest email, adds the
+   * summary / deadline / dates the AI found, and labels the email in Gmail.
+   */
+  confirmReview(emailId: string, stage?: StageKey, remember = false) {
+    const target = data?.emails.find((e) => e.id === emailId);
+    const review = target?.review;
+    if (!target || !review) return;
+    const chosen = stage ?? review.stage;
+    relabelInGmail(target, chosen);
+    update((d) => {
+      const email = d.emails.find((e) => e.id === emailId);
+      const app = email && d.applications.find((a) => a.id === email.applicationId);
+      if (!email || !app) return d;
+      const domain = email.fromEmail?.split('@')[1];
+      const rules = remember && domain ? [...d.rules.filter((r) => r.domain !== domain), { domain, stage: chosen, createdAt: iso(now()) }] : d.rules;
+      const agreed = chosen === review.stage;
+      const step = { stage: chosen, at: email.date, by: 'you' as const, emailId };
+      const isNewest = emailsOf(d, app.id)[0]?.id === emailId;
+      const deadline = agreed ? (review.nextStep?.due ?? review.events?.find((e) => e.kind === 'deadline')?.start) : undefined;
+
+      let next: Application = app;
+      if (app.pending) {
+        next = { ...app, pending: false, stage: chosen, history: [step], summary: (agreed && review.summary) || app.summary };
+      } else if (isNewest) {
+        next = {
+          ...app,
+          stage: chosen,
+          history: app.stage !== chosen ? [...app.history, step] : app.history,
+          summary: (agreed && review.summary) || app.summary,
+          deadline: deadline ?? app.deadline,
+          deadlineLabel: deadline ? review.nextStep?.label : app.deadlineLabel,
+        };
+      }
+      const events = [...d.events];
+      if (agreed) {
+        for (const ev of review.events ?? []) {
+          if (events.some((x) => x.applicationId === app.id && x.start === ev.start)) continue;
+          const end = ev.end ?? new Date(new Date(ev.start).getTime() + (ev.kind === 'deadline' ? 0 : 45 * 60_000)).toISOString();
+          events.push({ id: uid('ev'), applicationId: app.id, title: ev.title, start: ev.start, end, kind: ev.kind, stage: chosen, meetUrl: ev.meetUrl });
+        }
+      }
+      return {
+        ...d,
+        rules,
+        events,
+        applications: d.applications.map((a) => (a.id === app.id ? touch(next) : a)),
+        emails: d.emails.map((e) =>
+          e.id === emailId ? { ...e, stage: chosen, category: agreed ? e.category : STAGES[chosen].label, source: 'you' as const, review: undefined } : e,
+        ),
       };
     });
   },
@@ -367,6 +453,11 @@ export const actions = {
           (item.role ? companyApps.find((a) => a.role.toLowerCase() === item.role!.toLowerCase()) : undefined) ??
           (!item.role || companyApps.some((a) => a.role === 'Role not detected') ? [...companyApps].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] : undefined);
 
+        const emailId = uid('e');
+        const by = item.source ?? 'rules';
+        // An unsure AI answer is filed for review: it doesn't move a stage or open a visible application.
+        const unsure = by === 'ai' && (item.confidence ?? 1) < REVIEW_BELOW;
+        const step = { stage: item.stage, at: item.date, by, confidence: by === 'ai' ? item.confidence : undefined, emailId };
         const contact = item.contact ?? (item.personal ? { name: item.from, email: item.fromEmail } : undefined);
         const deadline = item.nextStep?.due ?? item.events?.find((e) => e.kind === 'deadline')?.start;
         if (!app) {
@@ -376,7 +467,8 @@ export const actions = {
             role: item.role ?? 'Role not detected',
             location: item.location ?? '—',
             stage: item.stage,
-            history: [{ stage: item.stage, at: item.date }],
+            history: [step],
+            pending: unsure || undefined,
             summary: item.summary ?? item.snippet.slice(0, 160),
             contact,
             salary: item.salary,
@@ -386,6 +478,8 @@ export const actions = {
             updatedAt: item.date,
           };
           d.applications.push(app);
+        } else if (unsure) {
+          // Attach the email, change nothing else until the user confirms.
         } else {
           const latest = d.emails.filter((e) => e.applicationId === app!.id).reduce((m, e) => (e.date > m ? e.date : m), '');
           const isNewest = item.date >= latest;
@@ -393,11 +487,13 @@ export const actions = {
           const moved = isNewest && app.stage !== item.stage;
           const next: Application = {
             ...app,
+            // A confident email confirms an application that started from an unsure one.
+            pending: undefined,
             role,
             location: app.location === '—' && item.location ? item.location : app.location,
             salary: app.salary ?? item.salary,
             stage: moved ? item.stage : app.stage,
-            history: moved ? [...app.history, { stage: item.stage, at: item.date }] : app.history,
+            history: moved ? [...app.history, step] : app.history,
             summary: isNewest ? (item.summary ?? item.snippet.slice(0, 160)) : app.summary,
             // A newer real person (e.g. recruiter hands over to the hiring manager) replaces the contact.
             contact: isNewest && item.contact ? item.contact : (app.contact ?? contact),
@@ -409,8 +505,11 @@ export const actions = {
           app = next;
         }
 
+        const review: EmailReview | undefined = unsure
+          ? { stage: item.stage, confidence: item.confidence ?? 0, summary: item.summary, nextStep: item.nextStep, events: item.events }
+          : undefined;
         const email: JobEmail = {
-          id: uid('e'),
+          id: emailId,
           applicationId: app.id,
           from: item.from,
           fromEmail: item.fromEmail,
@@ -423,12 +522,15 @@ export const actions = {
           threadId: item.threadId,
           gmailId: item.gmailId,
           messageId: item.messageId,
+          source: by,
+          confidence: item.confidence,
+          review,
         };
         d.emails.push(email);
         added.push(email);
 
         // Dated items the model found: interviews, deadlines, proposed slots (deduped by app + start).
-        for (const ev of item.events ?? []) {
+        for (const ev of unsure ? [] : (item.events ?? [])) {
           if (d.events.some((x) => x.applicationId === app!.id && x.start === ev.start)) continue;
           const end = ev.end ?? new Date(new Date(ev.start).getTime() + (ev.kind === 'deadline' ? 0 : 45 * 60_000)).toISOString();
           d.events = [...d.events, { id: uid('ev'), applicationId: app.id, title: ev.title, start: ev.start, end, kind: ev.kind, stage: item.stage, meetUrl: ev.meetUrl }];

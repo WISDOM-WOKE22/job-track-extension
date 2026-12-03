@@ -5,6 +5,7 @@ import {
   ArrowRight01Icon,
   Calendar03Icon,
   FlashIcon,
+  HelpCircleIcon,
   HourglassIcon,
   Mail01Icon,
   Message01Icon,
@@ -13,11 +14,12 @@ import {
 } from '@hugeicons/core-free-icons';
 import { PIPELINE, STAGES } from '@/shared/stages';
 import { openEmailInGmail } from '@/shared/links';
-import { PROGRESS, actions, emailsOf, lastActivity, needsAction, nextStepOf } from '@/shared/store';
+import { PROGRESS, actions, emailsOf, lastActivity, needsAction, nextStepOf, reviewQueue } from '@/shared/store';
 import { fmtListDate, toDate } from '@/shared/time';
 import type { Application, JobEmail, StageKey } from '@/shared/types';
 import { CategoryChip, CompanyLogo, Icon, Menu, NextStepChip, ProgressSegments, StagePill, StageTile, cn } from '@/ui';
 import { SortMenu } from '../board/BoardView';
+import { ReviewList } from '../ReviewList';
 import { useJobs, type StageFilter } from '../store';
 
 type GroupBy = 'application' | 'stage';
@@ -33,13 +35,14 @@ function StageTabs({ value, onChange, counts }: { value: StageFilter; onChange: 
   const tabs: { key: StageFilter; label: string }[] = [
     { key: 'all', label: 'All' },
     { key: 'action', label: 'Needs action' },
+    ...((counts.review ?? 0) > 0 || value === 'review' ? [{ key: 'review' as StageFilter, label: 'Needs review' }] : []),
     ...[...PIPELINE, 'outreach' as StageKey].map((s) => ({ key: s as StageFilter, label: STAGES[s].label })),
   ];
   return (
     <div role="tablist" aria-label="Filter by stage" className="flex flex-wrap items-center gap-1.5">
       {tabs.map((t) => {
         const active = t.key === value;
-        const isStage = t.key !== 'all' && t.key !== 'action';
+        const isStage = t.key !== 'all' && t.key !== 'action' && t.key !== 'review';
         return (
           <button
             key={t.key}
@@ -47,17 +50,17 @@ function StageTabs({ value, onChange, counts }: { value: StageFilter; onChange: 
             aria-selected={active}
             type="button"
             onClick={() => onChange(t.key)}
-            className={cn('inline-flex cursor-pointer items-center gap-2 rounded-xl py-1.5 pr-3 pl-2 text-small font-medium transition', active ? 'bg-inverse text-white' : 'border border-line text-ink hover:bg-hover')}
+            className={cn('inline-flex cursor-pointer items-center gap-2 rounded-xl py-1.5 pr-3 pl-2 text-small font-medium transition', active ? 'bg-inverse text-on-inverse' : 'border border-line text-ink hover:bg-hover')}
           >
             {isStage ? (
               <StageTile stage={t.key as StageKey} size="xs" />
             ) : (
-              <span className={cn('inline-flex size-6 items-center justify-center rounded-lg', active ? 'bg-white text-ink' : 'bg-brand text-white')}>
-                <Icon icon={FlashIcon} size={14} />
+              <span className={cn('inline-flex size-6 items-center justify-center rounded-lg', active ? 'bg-on-inverse text-inverse' : 'bg-brand text-white')}>
+                <Icon icon={t.key === 'review' ? HelpCircleIcon : FlashIcon} size={14} />
               </span>
             )}
             {t.label}
-            <span className={cn('text-caption', active ? 'text-white/70' : 'text-ink-3')}>{counts[t.key] ?? 0}</span>
+            <span className={cn('text-caption', active ? 'text-on-inverse/70' : 'text-ink-3')}>{counts[t.key] ?? 0}</span>
           </button>
         );
       })}
@@ -84,8 +87,13 @@ function EmailRow({ email, indent = true, onMoved }: { email: JobEmail; indent?:
         <span className="text-ink-3">—</span>
         <span className="truncate text-ink-3">{email.snippet}</span>
       </span>
-      <span className="w-[150px] shrink-0">
+      <span className="flex w-[150px] shrink-0 items-center gap-1.5">
         <CategoryChip stage={email.stage} label={email.category} />
+        {email.review && (
+          <span title="The AI wasn't sure. Check it under Needs review." className="rounded-full bg-brand-soft px-1.5 text-caption text-brand-ink">
+            ?
+          </span>
+        )}
       </span>
       <span className="w-16 shrink-0 text-right text-caption text-ink-3 group-hover:invisible">{fmtListDate(toDate(email.date))}</span>
       {/* Hover quick actions */}
@@ -180,7 +188,7 @@ export function ListView() {
   const liveEmails = data.emails.filter((e) => !e.archived && visibleIds.has(e.applicationId)).sort((a, b) => b.date.localeCompare(a.date));
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: liveEmails.length, action: visibleApps.filter((a) => needsAction(data, a)).length };
+    const c: Record<string, number> = { all: liveEmails.length, action: visibleApps.filter((a) => needsAction(data, a)).length, review: reviewQueue(data).length };
     for (const s of [...PIPELINE, 'outreach' as StageKey]) c[s] = liveEmails.filter((e) => e.stage === s).length;
     return c;
   }, [liveEmails, visibleApps, data]);
@@ -231,7 +239,8 @@ export function ListView() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto rounded-[20px] border border-line bg-surface">
-        {groupBy === 'application' &&
+        {stageFilter === 'review' && <ReviewList />}
+        {stageFilter !== 'review' && groupBy === 'application' &&
           apps.map((app) => {
             const isOpen = open.has(app.id);
             const appEmails = emailsOf(data, app.id).filter(emailMatches);
@@ -244,7 +253,7 @@ export function ListView() {
             );
           })}
 
-        {groupBy === 'stage' &&
+        {stageFilter !== 'review' && groupBy === 'stage' &&
           [...PIPELINE, 'outreach' as StageKey]
             .filter((s) => stageFilter === 'all' || stageFilter === 'action' || s === stageFilter)
             .map((s) => {
@@ -264,7 +273,7 @@ export function ListView() {
               );
             })}
 
-        {(groupBy === 'application' ? apps.length === 0 : !liveEmails.some(emailMatches)) && (
+        {stageFilter !== 'review' && (groupBy === 'application' ? apps.length === 0 : !liveEmails.some(emailMatches)) && (
           <p className="p-10 text-center text-small text-ink-3">{query ? `Nothing matches “${query}”.` : 'No emails in this stage yet.'}</p>
         )}
       </div>

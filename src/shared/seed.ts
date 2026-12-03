@@ -16,6 +16,7 @@ const companies: Company[] = [
   { id: 'fieldnote', name: 'Fieldnote', domain: 'fieldnote.app' },
   { id: 'brightwave', name: 'Brightwave', domain: 'brightwave.co' },
   { id: 'quill', name: 'Quill & Co', domain: 'quill.co' },
+  { id: 'stellar', name: 'Stellar', domain: 'stellar.space' },
 ];
 
 export function createSeed(): JobsData {
@@ -28,7 +29,9 @@ export function createSeed(): JobsData {
     return d;
   })();
 
-  const hist = (...steps: [StageKey, number][]) => steps.map(([stage, daysAgo]) => ({ stage, at: ago(daysAgo) }));
+  // Demo provenance: sorted by the AI with believable confidence.
+  const hist = (...steps: [StageKey, number][]) =>
+    steps.map(([stage, daysAgo]) => ({ stage, at: ago(daysAgo), by: 'ai' as const, confidence: 0.86 + (daysAgo % 12) / 100 }));
 
   const app = (a: Omit<Application, 'createdAt' | 'updatedAt'>): Application => ({
     ...a,
@@ -46,11 +49,14 @@ export function createSeed(): JobsData {
     app({ id: 'a-brightwave', companyId: 'brightwave', role: 'UI Engineer', location: 'Remote', stage: 'applied', history: hist(['applied', 8]), summary: 'Workday confirmation. Next steps in 1–2 weeks.' }),
     app({ id: 'a-quill', companyId: 'quill', role: 'Frontend Developer', location: 'Remote', stage: 'applied', history: hist(['applied', 9]) }),
     app({ id: 'a-plinth', companyId: 'plinth', role: 'Engineering Lead', location: 'Remote', stage: 'outreach', history: hist(['outreach', 3]), summary: 'Recruiter reached out about a lead role.', contact: { name: 'Sam Cole', email: 'sam@plinth.dev', title: 'Recruiter' } }),
+    // The AI wasn't sure about this one: waits under "Needs review" and stays out of the pipeline.
+    app({ id: 'a-stellar', companyId: 'stellar', role: 'Platform Engineer', location: '—', stage: 'interview', pending: true, history: [{ stage: 'interview', at: ago(0, 2), by: 'ai', confidence: 0.38, emailId: 'e-stellar' }], summary: 'Update on the application; unclear whether it moves forward.' }),
     app({ id: 'a-orbital', companyId: 'orbital', role: 'Frontend Engineer', location: 'On-site', stage: 'rejected', history: hist(['applied', 20], ['assessment', 12], ['rejected', 5]), summary: 'Moved forward with other candidates.' }),
   ];
 
   const e = (x: Omit<JobEmail, 'id'> & { id?: string }, i: number): JobEmail => ({ id: x.id ?? `e${i}`, ...x });
   const emails: JobEmail[] = [
+    { id: 'e-stellar', applicationId: 'a-stellar', from: 'Stellar Team', fromEmail: 'team@stellar.space', subject: 'Quick update on your candidacy', snippet: "We wanted to share where things stand with your application for Platform Engineer…", stage: 'interview' as StageKey, category: 'Update', date: ago(0, 1), unread: true, source: 'ai' as const, confidence: 0.38, review: { stage: 'interview' as StageKey, confidence: 0.38, summary: 'Update on the application; unclear whether it moves forward.' } },
     { applicationId: 'a-northwind', from: 'Dana Okafor', fromEmail: 'dana@northwind.io', subject: 'Next steps: final round at Northwind', snippet: 'Great news! The panel really enjoyed speaking with you, and we would love to move you forward…', stage: 'interview' as StageKey, category: 'Next round', date: ago(0, 2), unread: true },
     { applicationId: 'a-northwind', from: 'Google Calendar', fromEmail: 'calendar-notification@google.com', subject: 'Invitation: Technical interview', snippet: '60-min pairing session with Marcus Lee and Leah Kim', stage: 'interview' as StageKey, category: 'Scheduled', date: ago(8) },
     { applicationId: 'a-northwind', from: 'Dana Okafor', fromEmail: 'dana@northwind.io', subject: 'Your take-home results', snippet: "Your submission stood out. We'd love to schedule the technical round…", stage: 'assessment' as StageKey, category: 'Passed', date: ago(12) },

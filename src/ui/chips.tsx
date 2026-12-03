@@ -38,7 +38,7 @@ export function CountPill({ children, tone = 'neutral' }: { children: ReactNode;
         'inline-flex items-center rounded-full px-2 py-0.5 text-caption',
         tone === 'neutral' && 'bg-sunken text-ink-2',
         tone === 'brand' && 'bg-brand text-white',
-        tone === 'inverse' && 'bg-white/15 text-white',
+        tone === 'inverse' && 'bg-on-inverse/15 text-on-inverse',
       )}
     >
       {children}

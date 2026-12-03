@@ -17,6 +17,20 @@ export interface Company {
   domain: string;
 }
 
+/** Who decided a stage: the AI, the keyword rules, or the user. */
+export type DecidedBy = 'ai' | 'rules' | 'you';
+
+/** One step in an application's journey, with why it happened. */
+export interface StageChange {
+  stage: StageKey;
+  at: ISODate;
+  by?: DecidedBy;
+  /** AI confidence 0…1 when by = 'ai'. */
+  confidence?: number;
+  /** The email that caused the change. */
+  emailId?: string;
+}
+
 export interface Contact {
   name: string;
   email: string;
@@ -30,7 +44,7 @@ export interface Application {
   location: string;
   stage: StageKey;
   /** When each stage was reached (drives the journey in the drawer). */
-  history: { stage: StageKey; at: ISODate }[];
+  history: StageChange[];
   /** One-line summary of where things stand (AI later; manual/seeded for now). */
   summary?: string;
   contact?: Contact;
@@ -41,6 +55,8 @@ export interface Application {
   deadlineLabel?: string;
   starred?: boolean;
   archived?: boolean;
+  /** Created from an email the AI wasn't sure about: hidden from the pipeline until confirmed. */
+  pending?: boolean;
   createdAt: ISODate;
   updatedAt: ISODate;
 }
@@ -66,6 +82,21 @@ export interface JobEmail {
   messageId?: string;
   /** Gmail web thread id from the URL (e.g. "FMfcgz…"), learned when the user opens the email. */
   webThreadId?: string;
+  /** Who sorted it, and how sure the AI was. */
+  source?: DecidedBy;
+  confidence?: number;
+  /** Set when the AI was unsure: the stage it suggested waits for the user instead of being applied. */
+  review?: EmailReview;
+}
+
+export interface EmailReview {
+  /** What the AI suggested. */
+  stage: StageKey;
+  confidence: number;
+  /** Applied on confirm. */
+  summary?: string;
+  nextStep?: { label: string; due?: ISODate };
+  events?: IncomingEmail['events'];
 }
 
 /** Full email, fetched on demand from Gmail for the preview panel. */

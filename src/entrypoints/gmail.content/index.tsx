@@ -1,6 +1,8 @@
+import type { StageFilter } from '@/features/jobs/store';
 import { bridge } from '@/gmail/bridge';
 import { currentThreadId, findEmailCardSlot, findOpenThreadSender, findOpenThreadSubject, findSidebarSlot, legacyThreadId } from '@/gmail/dom';
-import { createIsland, insertAt, type Island } from '@/gmail/island';
+import { createIsland, insertAt, setIslandTheme, type Island } from '@/gmail/island';
+import { watchGmailTheme } from '@/gmail/theme';
 import { EmailCardIsland, JobsOverlay, SidebarIsland } from '@/gmail/islands';
 
 /**
@@ -16,6 +18,9 @@ export default defineContentScript({
   matches: ['https://mail.google.com/*'],
   cssInjectionMode: 'manual', // styles are injected into each island's shadow root
   main(ctx) {
+    // Match Gmail's theme (light / dark / picture themes), and keep matching when it changes.
+    const stopTheme = watchGmailTheme(setIslandTheme);
+
     const overlay = createIsland('jobs-for-gmail-page');
     document.body.appendChild(overlay.host);
     overlay.root.render(<JobsOverlay />);
@@ -89,10 +94,10 @@ export default defineContentScript({
     const PENDING = 'jobs.pendingOpen';
     const consumePending = async () => {
       const r = await browser.storage.local.get(PENDING);
-      const req = r[PENDING] as { view?: 'board' | 'list'; selectedId?: string; at: number } | undefined;
+      const req = r[PENDING] as { view?: 'board' | 'list'; selectedId?: string; filter?: StageFilter; at: number } | undefined;
       if (!req || Date.now() - req.at > 30_000) return;
       await browser.storage.local.remove(PENDING);
-      bridge.openJobs(req.view ?? 'board', req.selectedId ?? null);
+      bridge.openJobs(req.view ?? 'board', req.selectedId ?? null, req.filter ?? 'all');
     };
     const onStorage = (changes: Record<string, unknown>, area: string) => {
       if (area === 'local' && PENDING in changes && document.visibilityState === 'visible') void consumePending();
@@ -101,6 +106,7 @@ export default defineContentScript({
     void consumePending();
 
     ctx.onInvalidated(() => {
+      stopTheme();
       observer.disconnect();
       window.removeEventListener('hashchange', onHashChange);
       browser.storage.onChanged.removeListener(onStorage);

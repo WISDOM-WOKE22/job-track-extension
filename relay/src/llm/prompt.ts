@@ -35,7 +35,10 @@ When an email covers several steps, choose the latest one it establishes (e.g. "
 - summary: one sentence, at most 120 characters, on where things stand after this email, written for the job seeker (e.g. "Final round with the VP of Engineering; pick Mon 2pm or Tue 11am.").
 - next_step: the single action the user should take next, if any, as a short imperative label ("Pick an interview slot", "Submit take-home", "Reply to offer"), with due as an ISO-8601 datetime when a deadline is stated or clearly implied; null when nothing is needed.
 - events: concrete dated items. interview = a scheduled interview with a fixed time. proposed = candidate time slots the user must choose from (one entry per slot). deadline = a due date (assessment due, offer expiry). Resolve relative dates ("next Tuesday at 2pm") against the "now" given, keep the timezone stated in the email, and output ISO-8601 with offset. If no time is given for a deadline, use 23:59 local. Omit anything you'd have to guess. Empty list if none.
-- confidence: 0 to 1, how sure you are of kind and stage together.`;
+- confidence: 0 to 1, how sure you are of kind and stage together. Below 0.6 the user is asked to confirm instead of the application being updated, so calibrate:
+  0.9+ the email states it plainly ("we'd like to offer you", "unfortunately we won't be moving forward").
+  0.6-0.9 clear from context but not stated outright.
+  below 0.6 genuinely ambiguous: a vague "update on your application" with no outcome, a stage you're inferring from a subject line, a sender you can't tie to a hiring process, or mail that may not be about a job at all.`;
 
 const appLine = (a: KnownApplication) =>
   `- id=${a.id} | ${a.company}${a.domain ? ` (${a.domain})` : ''} | ${a.role} | stage=${a.stage}${a.threadIds.length ? ` | threads=${a.threadIds.slice(-5).join(',')}` : ''}`;

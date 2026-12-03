@@ -134,7 +134,7 @@ export function EmailPreview() {
 
   return (
     <div className="absolute inset-0 z-40 flex justify-end">
-      <button type="button" aria-label="Close email" onClick={closeEmailPreview} className="absolute inset-0 cursor-default bg-ink/30" />
+      <button type="button" aria-label="Close email" onClick={closeEmailPreview} className="absolute inset-0 cursor-default bg-scrim" />
       <aside
         ref={panel}
         tabIndex={-1}

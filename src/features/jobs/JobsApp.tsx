@@ -34,7 +34,7 @@ export function JobsApp({ onClose }: { onClose?: () => void }) {
         }}
       />
       {toast && (
-        <div role="status" className="absolute bottom-6 left-6 z-[60] flex items-center gap-2.5 rounded-[14px] bg-inverse px-4 py-3 text-small font-medium text-white shadow-md">
+        <div role="status" className="absolute bottom-6 left-6 z-[60] flex items-center gap-2.5 rounded-[14px] bg-inverse px-4 py-3 text-small font-medium text-on-inverse shadow-md">
           <Icon icon={Tick02Icon} size={16} className="text-brand-vivid" />
           {toast}
         </div>

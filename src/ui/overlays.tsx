@@ -146,7 +146,7 @@ export function Dialog({
   const ref = useDismiss(open, onClose);
   if (!open) return null;
   return (
-    <div className={cn(fixed ? 'fixed z-[1000]' : 'absolute z-50', 'inset-0 flex items-start justify-center bg-ink/30 p-6 pt-[10vh] font-sans text-ink')}>
+    <div className={cn(fixed ? 'fixed z-[1000]' : 'absolute z-50', 'inset-0 flex items-start justify-center bg-scrim p-6 pt-[10vh] font-sans text-ink')}>
       <div ref={ref} role="dialog" aria-label={title} style={{ width }} className="max-h-full overflow-y-auto rounded-3xl bg-surface shadow-lg">
         <div className="flex items-center gap-2 border-b border-line px-6 py-4">
           <h2 className="flex-1 text-h2">{title}</h2>

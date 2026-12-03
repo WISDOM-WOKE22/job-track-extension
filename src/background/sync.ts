@@ -51,7 +51,8 @@ async function applyLabels(emails: JobEmail[]) {
   try {
     const ids = await labelIds();
     const byStage = new Map<StageKey, string[]>();
-    for (const e of emails) if (e.gmailId) byStage.set(e.stage, [...(byStage.get(e.stage) ?? []), e.gmailId]);
+    // Emails under review get their label when the user confirms them.
+    for (const e of emails) if (e.gmailId && !e.review) byStage.set(e.stage, [...(byStage.get(e.stage) ?? []), e.gmailId]);
     for (const [stage, gmailIds] of byStage) {
       for (let i = 0; i < gmailIds.length; i += 500) await gmail.batchModify(gmailIds.slice(i, i + 500), [ids[labelName(stage)]!]);
     }
@@ -76,7 +77,17 @@ export async function relabel(gmailId: string, stage: StageKey | 'not-job') {
 
 async function notify(emails: JobEmail[]) {
   const d = await ensureLoaded();
-  for (const e of emails.slice(0, 5)) {
+  const unsure = emails.filter((e) => e.review);
+  if (unsure.length && Object.values(d.settings.notify).some(Boolean)) {
+    await browser.notifications.create('jobs:review', {
+      type: 'basic',
+      iconUrl: browser.runtime.getURL('/icon/128.png' as never),
+      title: unsure.length === 1 ? '1 job email needs a quick check' : `${unsure.length} job emails need a quick check`,
+      message: unsure.length === 1 ? unsure[0]!.subject : 'Not sure how to sort these. Open Jobs → Needs review.',
+      priority: 0,
+    });
+  }
+  for (const e of emails.filter((x) => !x.review).slice(0, 5)) {
     if (!d.settings.notify[e.stage]) continue;
     const app = d.applications.find((a) => a.id === e.applicationId);
     const company = app ? companyOf(d, app).name : e.from;

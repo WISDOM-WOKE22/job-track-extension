@@ -24,8 +24,10 @@ export default defineBackground(() => {
 
   // Clicking a notification opens Gmail on the Jobs page for that application.
   browser.notifications.onClicked.addListener(async (id) => {
-    const applicationId = id.startsWith('jobs:') ? id.slice(5) : undefined;
-    await browser.storage.local.set({ 'jobs.pendingOpen': { view: 'board', selectedId: applicationId, at: Date.now() } });
+    const target = id.startsWith('jobs:') ? id.slice(5) : undefined;
+    const open =
+      target === 'review' ? { view: 'list', filter: 'review' } : { view: 'board', selectedId: target };
+    await browser.storage.local.set({ 'jobs.pendingOpen': { ...open, at: Date.now() } });
     const [tab] = await browser.tabs.query({ url: 'https://mail.google.com/*' });
     if (tab?.id) {
       await browser.tabs.update(tab.id, { active: true });

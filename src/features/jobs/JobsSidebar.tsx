@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown01Icon, ArrowRight01Icon, Briefcase01Icon } from '@hugeicons/core-free-icons';
+import { ArrowDown01Icon, ArrowRight01Icon, Briefcase01Icon, HelpCircleIcon } from '@hugeicons/core-free-icons';
 import { SIDEBAR_STAGES, STAGES } from '@/shared/stages';
-import { activeApps, needsAction, stageCounts, useJobsData } from '@/shared/store';
+import { activeApps, needsAction, reviewQueue, stageCounts, useJobsData } from '@/shared/store';
 import type { StageKey } from '@/shared/types';
 import { Icon, cn } from '@/ui';
 
@@ -9,8 +9,8 @@ const STORAGE_KEY = 'jobsNavExpanded';
 
 interface JobsSidebarProps {
   /** Which row is highlighted (Gmail's selected pill). */
-  active?: 'all' | StageKey;
-  onSelect?: (key: 'all' | StageKey) => void;
+  active?: 'all' | 'review' | StageKey;
+  onSelect?: (key: 'all' | 'review' | StageKey) => void;
   /** Gmail's nav is collapsed: icon only, like Gmail's own rows. */
   compact?: boolean;
 }
@@ -35,7 +35,7 @@ function useExpanded(): [boolean, (v: boolean) => void] {
 const rowClass = (selected: boolean) =>
   cn(
     'group relative flex h-8 w-full cursor-pointer items-center rounded-r-2xl pr-3 text-left font-gmail text-sm text-gmail-ink transition-colors',
-    selected ? 'bg-gmail-selected font-bold' : 'hover:bg-black/[0.06]',
+    selected ? 'bg-gmail-selected font-bold' : 'hover:bg-gmail-hover',
   );
 
 /**
@@ -47,7 +47,9 @@ export function JobsSidebar({ active, onSelect, compact }: JobsSidebarProps) {
   const data = useJobsData();
   const COUNTS = data ? stageCounts(data) : ({} as Record<StageKey, number>);
   // The number next to Jobs = applications that need you (like Gmail's unread count).
-  const TOTAL_NEW = data ? activeApps(data).filter((a) => needsAction(data, a)).length : 0;
+  const REVIEW = data ? reviewQueue(data).length : 0;
+  // …plus emails the AI wants you to check.
+  const TOTAL_NEW = data ? activeApps(data).filter((a) => needsAction(data, a)).length + REVIEW : 0;
 
   if (compact) {
     return (
@@ -73,7 +75,7 @@ export function JobsSidebar({ active, onSelect, compact }: JobsSidebarProps) {
           aria-label={expanded ? 'Collapse Jobs' : 'Expand Jobs'}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className="absolute left-1 z-10 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-gmail-ink-2 opacity-70 hover:bg-black/[0.08] hover:opacity-100"
+          className="absolute left-1 z-10 inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-gmail-ink-2 opacity-70 hover:bg-gmail-hover hover:opacity-100"
         >
           <Icon icon={expanded ? ArrowDown01Icon : ArrowRight01Icon} size={14} />
         </button>
@@ -86,6 +88,15 @@ export function JobsSidebar({ active, onSelect, compact }: JobsSidebarProps) {
 
       {expanded && (
         <ul className="pb-1">
+          {REVIEW > 0 && (
+            <li>
+              <button type="button" onClick={() => onSelect?.('review')} className={cn(rowClass(active === 'review'), 'gap-3.5 pl-11')}>
+                <Icon icon={HelpCircleIcon} size={18} className="text-brand" />
+                <span className="flex-1 truncate">Needs review</span>
+                <span className="text-xs font-bold">{REVIEW}</span>
+              </button>
+            </li>
+          )}
           {SIDEBAR_STAGES.map((s) => (
             <li key={s}>
               <button type="button" onClick={() => onSelect?.(s)} className={cn(rowClass(active === s), 'gap-3.5 pl-11')}>

@@ -28,8 +28,9 @@ import { addEventToCalendar, askOtherTime, confirmSlot, emailContact } from '@/s
 import { STAGES } from '@/shared/stages';
 import { actions, emailsOf, proposedOf, upcomingEventOf } from '@/shared/store';
 import { fmtAgo, fmtDaysLeft, fmtListDate, fmtRange, fmtShortDate, toDate } from '@/shared/time';
-import type { StageKey } from '@/shared/types';
+import type { StageChange, StageKey } from '@/shared/types';
 import { Avatar, Button, CompanyLogo, Icon, IconButton, IconTile, Menu, StagePill, StageTile, cn } from '@/ui';
+import { ReviewActions } from './ReviewList';
 import { useJobs } from './store';
 
 const ORDER: StageKey[] = ['applied', 'assessment', 'interview', 'offer', 'onboarding'];
@@ -37,6 +38,14 @@ const LABEL: Record<string, string> = { applied: 'Applied', assessment: 'Assessm
 const MOVE_TARGETS: StageKey[] = ['applied', 'assessment', 'interview', 'offer', 'onboarding', 'rejected', 'outreach'];
 
 /** Right-side drawer for one application: journey, next step, facts, contact, timeline. */
+/** "Sorted by AI · 92% sure", "Keyword rules", "You". Older entries have no source. */
+function describeChange(h: StageChange): string {
+  if (h.by === 'you') return 'you';
+  if (h.by === 'ai') return h.confidence !== undefined ? `AI, ${Math.round(h.confidence * 100)}% sure` : 'AI';
+  if (h.by === 'rules') return 'keyword rules';
+  return 'added';
+}
+
 export function ApplicationDrawer() {
   const { data, selectedId, visibleApps, company, closeApplication, openApplication, showToast, openEmailPreview } = useJobs();
   const [slot, setSlot] = useState(0);
@@ -76,7 +85,7 @@ export function ApplicationDrawer() {
 
   return (
     <div className="absolute inset-0 z-30 flex justify-end">
-      <button type="button" aria-label="Close" onClick={closeApplication} className="absolute inset-0 cursor-default bg-ink/30" />
+      <button type="button" aria-label="Close" onClick={closeApplication} className="absolute inset-0 cursor-default bg-scrim" />
       <aside
         ref={panel}
         tabIndex={-1}
@@ -98,13 +107,17 @@ export function ApplicationDrawer() {
             <div className="relative flex items-center gap-2 p-4">
               <IconButton icon={Cancel01Icon} label="Close" onClick={closeApplication} className="bg-surface shadow-sm" />
               <span className="flex-1" />
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-surface p-0.5 text-caption text-ink-2 shadow-sm">
-                <IconButton icon={ArrowLeft01Icon} label="Previous application" size={28} onClick={() => go(-1)} />
-                <span className="px-1">
-                  {index + 1} of {visibleApps.length}
+              {index >= 0 ? (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-surface p-0.5 text-caption text-ink-2 shadow-sm">
+                  <IconButton icon={ArrowLeft01Icon} label="Previous application" size={28} onClick={() => go(-1)} />
+                  <span className="px-1">
+                    {index + 1} of {visibleApps.length}
+                  </span>
+                  <IconButton icon={ArrowRight01Icon} label="Next application" size={28} onClick={() => go(1)} />
                 </span>
-                <IconButton icon={ArrowRight01Icon} label="Next application" size={28} onClick={() => go(1)} />
-              </span>
+              ) : (
+                app.pending && <span className="rounded-full bg-surface px-3 py-1.5 text-caption text-ink-2 shadow-sm">Not in your pipeline yet</span>
+              )}
               <IconButton
                 icon={StarIcon}
                 label={app.starred ? 'Unstar' : 'Star'}
@@ -156,7 +169,7 @@ export function ApplicationDrawer() {
 
           {/* Identity */}
           <div className="relative px-7">
-            <CompanyLogo name={c.name} size={76} className="absolute -top-10 left-7 rounded-3xl border-4 border-white shadow-md" />
+            <CompanyLogo name={c.name} size={76} className="absolute -top-10 left-7 rounded-3xl border-4 border-surface shadow-md" />
             <div className="flex justify-end gap-2 pt-3">
               {app.link && (
                 <Button variant="secondary" icon={LinkSquare02Icon} onClick={() => openExternal(app.link!)}>
@@ -359,6 +372,46 @@ export function ApplicationDrawer() {
                 />
               </div>
             )}
+
+            {/* Emails waiting for a check */}
+            {emails
+              .filter((e) => e.review)
+              .map((e) => (
+                <section key={e.id} className="flex flex-col gap-2.5 rounded-[18px] border border-brand/30 bg-brand-softer p-4">
+                  <p className="text-small">
+                    <span className="font-medium">Check this email:</span> “{e.subject}” looks like{' '}
+                    <span className="font-medium">{STAGES[e.review!.stage].label}</span> ({Math.round(e.review!.confidence * 100)}% sure). Nothing changed yet.
+                  </p>
+                  <ReviewActions email={e} onDone={showToast} compact />
+                </section>
+              ))}
+
+            {/* Why the stage is what it is */}
+            <section>
+              <h3 className="mb-3 text-h2">Stage history</h3>
+              <ol className="flex flex-col gap-2">
+                {[...app.history].reverse().map((h, i) => {
+                  const source = data.emails.find((e) => e.id === h.emailId);
+                  return (
+                    <li key={`${h.stage}-${h.at}-${i}`} className="flex items-start gap-3">
+                      <StageTile stage={h.stage} size="xs" className="mt-0.5" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-small">
+                          <span className="font-medium">{STAGES[h.stage].label}</span>
+                          <span className="text-ink-3"> · {describeChange(h)}</span>
+                        </p>
+                        {source && (
+                          <button type="button" onClick={() => openEmailPreview(source.id)} className="block max-w-full cursor-pointer truncate text-caption text-ink-3 hover:text-brand hover:underline">
+                            from “{source.subject}”
+                          </button>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-caption text-ink-3">{fmtShortDate(toDate(h.at))}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
 
             {/* Timeline */}
             <section>

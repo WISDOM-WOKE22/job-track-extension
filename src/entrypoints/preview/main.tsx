@@ -2,6 +2,10 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/assets/fonts.css';
 import '@/assets/theme.css';
+
+// Preview: ?theme=dark|light, defaults to the OS setting.
+document.documentElement.dataset.theme =
+  new URLSearchParams(location.search).get('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 import { EmailCardForThread } from '@/features/email-card/EmailCardForThread';
 import { JobsApp } from '@/features/jobs/JobsApp';
 import { JobsSidebar } from '@/features/jobs/JobsSidebar';

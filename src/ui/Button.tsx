@@ -18,7 +18,7 @@ const VARIANT: Record<Variant, string> = {
   secondary: 'border border-line-strong bg-surface text-ink shadow-sm hover:bg-hover',
   soft: 'bg-brand-soft text-brand-ink hover:bg-brand-soft/70',
   ghost: 'text-brand hover:bg-brand-softer',
-  dark: 'bg-inverse text-white hover:bg-ink/90',
+  dark: 'bg-inverse text-on-inverse hover:opacity-90',
 };
 
 const SIZE: Record<Size, string> = {

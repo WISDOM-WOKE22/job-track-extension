@@ -45,7 +45,7 @@ export function EmailCardForThread({ thread, badge, onViewApplication }: { threa
       <div className="flex flex-col gap-2">
         <EmailJobCard data={data} email={email} app={app} company={companyOf(data, app)} badge={badge ?? (data.settings.account ? undefined : 'Demo data')} onViewApplication={() => onViewApplication(app.id)} onChanged={setNote} />
         {note && (
-          <p role="status" className="inline-flex items-center gap-1.5 self-start rounded-full bg-inverse px-3 py-1.5 font-sans text-caption text-white">
+          <p role="status" className="inline-flex items-center gap-1.5 self-start rounded-full bg-inverse px-3 py-1.5 font-sans text-caption text-on-inverse">
             <Icon icon={Tick02Icon} size={14} /> {note}
           </p>
         )}
