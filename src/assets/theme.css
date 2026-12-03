@@ -1,0 +1,133 @@
+/*
+ * Design tokens — mirrors the Figma "Theme v2" collection (calm palette).
+ * Rules: solid colors only (no gradients); one blue for primary actions;
+ * stage color only on small marks (icons, dots, bars), surfaces stay neutral.
+ */
+@import 'tailwindcss';
+
+@theme {
+  /*
+   * Pixel-based spacing, radii and base text sizes: inside Gmail the root font-size
+   * is Gmail's, so rem-based utilities would scale unpredictably.
+   */
+  --spacing: 4px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 24px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+
+  /* Gmail's own fonts. Inside Gmail they come from Gmail's page; extension pages fall back to bundled Roboto. */
+  --font-sans: 'Google Sans Text', 'Google Sans', Roboto, Arial, sans-serif;
+  --font-display: 'Google Sans', 'Google Sans Text', Roboto, Arial, sans-serif;
+  --font-gmail: 'Google Sans Text', 'Google Sans', Roboto, Arial, sans-serif;
+
+  /* Brand */
+  --color-brand: #2563eb;
+  --color-brand-vivid: #3b82f6;
+  --color-brand-ink: #1e40af;
+  --color-brand-soft: #e6eeff;
+  --color-brand-softer: #f4f7ff;
+
+  /* Ink */
+  --color-ink: #0f172a;
+  --color-ink-2: #475569;
+  --color-ink-3: #8a94a6;
+
+  /* Surfaces & lines */
+  --color-surface: #ffffff;
+  --color-canvas: #f7f8fa;
+  --color-sunken: #eef1f5;
+  --color-hover: #f3f5f9;
+  --color-inverse: #0f172a;
+  --color-line: #e6e9ef;
+  --color-line-strong: #d3d8e1;
+
+  /* Stages: solid = icon/dot/bar. Soft + ink are shared and neutral on purpose. */
+  --color-stage-applied: #64748b;
+  --color-stage-assessment: #d97706;
+  --color-stage-interview: #6d28d9;
+  --color-stage-offer: #15803d;
+  --color-stage-rejected: #dc2626;
+  --color-stage-onboarding: #15803d;
+  --color-stage-outreach: #64748b;
+  --color-stage-alert: #94a3b8;
+  --color-stage-soft: #f3f5f8;
+  --color-stage-ink: #334155;
+
+  /* Native Gmail chrome */
+  --color-gmail-canvas: #f6f8fc;
+  --color-gmail-selected: #d3e3fd;
+  --color-gmail-search: #e9eef6;
+  --color-gmail-compose: #c2e7ff;
+  --color-gmail-ink: #1f1f1f;
+  --color-gmail-ink-2: #444746;
+
+  /* Type scale (Google Sans / Gmail weights: 400 regular, 500 medium) */
+  --text-display: 28px;
+  --text-display--line-height: 36px;
+  --text-display--letter-spacing: 0px;
+  --text-display--font-weight: 400;
+  --text-h1: 22px;
+  --text-h1--line-height: 28px;
+  --text-h1--font-weight: 400;
+  --text-h2: 18px;
+  --text-h2--line-height: 24px;
+  --text-h2--font-weight: 500;
+  --text-h3: 16px;
+  --text-h3--line-height: 22px;
+  --text-h3--font-weight: 500;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-body--font-weight: 400;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
+  --text-small--font-weight: 400;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 500;
+  --text-overline: 11px;
+  --text-overline--line-height: 16px;
+  --text-overline--letter-spacing: 0.8px;
+  --text-overline--font-weight: 500;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgb(21 18 31 / 0.06), 0 2px 6px rgb(21 18 31 / 0.04);
+  --shadow-md: 0 4px 12px -2px rgb(21 18 31 / 0.08), 0 2px 4px rgb(21 18 31 / 0.05);
+  --shadow-lg: 0 24px 48px -12px rgb(27 16 64 / 0.18), 0 8px 16px -4px rgb(21 18 31 / 0.08);
+  --shadow-brand: 0 4px 12px -4px rgb(37 99 235 / 0.35);
+
+  --animate-pulse-dot: pulse-dot 1.8s ease-out infinite;
+  @keyframes pulse-dot {
+    0% { box-shadow: 0 0 0 0 rgb(21 128 61 / 0.35); }
+    70% { box-shadow: 0 0 0 6px rgb(21 128 61 / 0); }
+    100% { box-shadow: 0 0 0 0 rgb(21 128 61 / 0); }
+  }
+}
+
+@layer base {
+  :root,
+  :host {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Headings use Google Sans (display face); body text uses Google Sans Text. */
+@layer utilities {
+  .text-display,
+  .text-h1,
+  .text-h2,
+  .text-h3,
+  .text-overline {
+    font-family: var(--font-display);
+  }
+}
